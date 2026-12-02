@@ -1,0 +1,47 @@
+name: Build AAB
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: unzip -q PDFPro-Android.zip
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Create signing key
+        working-directory: PDFPro-Android
+        run: |
+          mkdir -p ../keyout
+          SP="$(openssl rand -hex 12)"
+          keytool -genkeypair -keystore upload-key.jks -storepass "$SP" -keypass "$SP" \
+            -alias upload -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=PDF PRO, O=PDF PRO, C=IN"
+          printf 'storeFile=upload-key.jks\nstorePassword=%s\nkeyAlias=upload\nkeyPassword=%s\n' "$SP" "$SP" > keystore.properties
+          cp upload-key.jks keystore.properties ../keyout/
+
+      - name: Build release AAB
+        working-directory: PDFPro-Android
+        run: gradle bundleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-release-aab
+          path: PDFPro-Android/app/build/outputs/bundle/release/app-release.aab
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SAVE-THIS-upload-key
+          path: keyout/
